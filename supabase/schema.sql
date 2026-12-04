@@ -56,6 +56,9 @@ create table public.lessons (
   duration_seconds integer,
   is_preview boolean not null default false,
   cover_url text,
+  section text,
+  section_note text,
+  show_cover boolean not null default false,
   created_at timestamptz not null default now()
 );
 create index on public.lessons(course_id, position);
@@ -209,24 +212,22 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- May the current user watch this lesson right now? Enforces "in order" viewing.
+-- Free previews are open to everyone; before launch everything else is locked; lessons with no video yet are skipped.
 create or replace function public.can_watch(p_lesson uuid) returns boolean
 language plpgsql stable security definer set search_path = public as $$
-declare l lessons%rowtype; c courses%rowtype; first_lesson uuid; prev uuid;
+declare l lessons%rowtype; c courses%rowtype; prev uuid;
 begin
   select * into l from lessons where id = p_lesson;
   if not found then return false; end if;
   select * into c from courses where id = l.course_id;
   if is_admin() then return true; end if;
-  -- A pre-launch program shows only its first, explicitly marked preview video.
-  if c.launch_at is not null and c.launch_at > now() then
-    select id into first_lesson from lessons where course_id = l.course_id order by position, created_at limit 1;
-    return l.id = first_lesson and l.is_preview;
-  end if;
   if l.is_preview then return true; end if;
+  if c.launch_at is not null and c.launch_at > now() then return false; end if;
   if not is_enrolled(l.course_id) then return false; end if;
-  select id into prev from lessons
-    where course_id = l.course_id and (position, created_at) < (l.position, l.created_at)
-    order by position desc, created_at desc limit 1;
+  select p.id into prev from lessons p
+    where p.course_id = l.course_id and (p.position, p.created_at) < (l.position, l.created_at)
+      and exists (select 1 from lesson_media m where m.lesson_id = p.id)
+    order by p.position desc, p.created_at desc limit 1;
   if prev is null then return true; end if;
   return exists (select 1 from lesson_progress where user_id = auth.uid() and lesson_id = prev and completed);
 end $$;
@@ -249,7 +250,14 @@ join profiles p on p.id = vs.user_id
 join lessons l on l.id = vs.lesson_id
 group by p.id, l.id;
 
+-- Small key/value settings (homepage film link and caption).
+create table public.site_settings (
+  key text primary key,
+  value text not null default ''
+);
+
 -- ───────────── row level security ─────────────
+alter table public.site_settings enable row level security;
 alter table public.profiles enable row level security;
 alter table public.courses enable row level security;
 alter table public.lessons enable row level security;
@@ -278,6 +286,8 @@ create policy "read published courses" on public.courses for select using (publi
 create policy "admin courses" on public.courses for all using (is_admin()) with check (is_admin());
 create policy "read lessons" on public.lessons for select
   using (is_admin() or exists (select 1 from courses c where c.id = course_id and c.published));
+create policy "read site settings" on public.site_settings for select using (true);
+create policy "admin site settings" on public.site_settings for all using (is_admin()) with check (is_admin());
 create policy "admin lessons" on public.lessons for all using (is_admin()) with check (is_admin());
 create policy "watchable media" on public.lesson_media for select using (can_watch(lesson_id));
 create policy "admin media" on public.lesson_media for all using (is_admin()) with check (is_admin());
@@ -340,7 +350,7 @@ create policy "admin update covers" on storage.objects for update
 -- Seed the offers from the current site (edit prices and text in the admin later)
 insert into public.courses (slug, title, tagline, description, kind, price_cents, presale_price_cents, launch_at, cover_url, published, position) values
   ('v-zone-start',  'V-Zone Start',  'The foundational program to build strength and align your mindset', 'Welcome to V-Zone Start\n\nI celebrate you, and I am proud of you for choosing yourself and taking this step.\n\nV-Zone Start is your foundation.\n\nFoundation means learning how to bring your mind, body, breath, and energy into coherence—to work together as one, in one direction.\n\nBecause you are not separate pieces.\n\nThe way you think affects the way you breathe.\nThe way you breathe affects the way you move.\nThe way you move affects the way you feel.\nThe way you direct your attention and energy affects the way you experience yourself and everything you do.\n\nEverything works together.\n\nThis is what we are going to practice in V-Zone Start.\n\nYou will learn how to approach your workout, how to be fully present inside it, how to direct your attention, how to observe your thoughts, how to use your breath, how to feel your muscles and movement, and how to recognize where your energy is going.\n\nWe are not training these things separately.\n\nWe are learning to use them together.\n\nEvery workout becomes a practice of awareness, presence, discipline, responsibility, consistency, and choice.\n\nAnd what you practice here does not stop when the workout finishes. You are developing a way of operating that you carry with you—because the same mind, the same breath, the same body, the same energy, and the same choices are with you everywhere.\n\nThis is Life in Coherence.\n\nAnd this is why we begin with the foundation.', 'course', 30000, 20000, '2026-11-01T00:00:00Z', '/images/v-zone-start-cover.png', true, 1),
-  ('v-zone-embody', 'V-Zone Embody', 'Deepen your practice and fully integrate mind-body alignment', null, 'course', 50000, true, 2),
+  ('v-zone-embody', 'V-Zone Embody', 'Deepen your practice and fully integrate mind-body alignment', null, 'course', 50000, null, null, null, true, 2),
   ('v-zone-one',    'V-Zone ONE',    'Live One-to-One Coherence with Vilma',
 'You’ve entered a space created for remembering who you are.
 
@@ -359,6 +369,6 @@ And the work does not end when the session ends. Support continues beyond the ho
 Before we begin, you’ll answer a few questions. Not as a formality — but as an act of honesty. For me, to understand where you are. For you, to meet yourself clearly and honestly ask: Am I ready to live in coherence?
 
 This space is for those who feel the internal call — to rise without force, to build strength without chaos, to embody alignment rather than chase change. If you are ready to move with intention and live aligned, your work begins here.',
-   'one_to_one', 0, true, 3),
-  ('v-zone-live',   'V-Zone LIVE classes', 'Live classes with Vilma', null, 'live', 100, true, 4)
+   'one_to_one', 0, null, null, null, true, 3),
+  ('v-zone-live',   'V-Zone LIVE classes', 'Live classes with Vilma', null, 'live', 100, null, null, null, true, 4)
 on conflict (slug) do nothing;

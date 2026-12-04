@@ -6,7 +6,7 @@ Next.js 16 (App Router) · Supabase (Postgres, auth, file storage) · PayPal · 
 
 1. **Supabase**: create a project, open the SQL editor and run `supabase/schema.sql`.
    Then in Authentication → URL configuration set the Site URL to your domain and add `https://YOURDOMAIN/auth/callback` as a redirect URL.
-   For an existing project, run `supabase/migrations/20261025_vzone_start_presale.sql` and `supabase/migrations/20261025_direct_video_upload.sql` instead of re-running the full schema.
+   For an existing project, run `supabase/migrations/20261025_vzone_start_presale.sql`, `supabase/migrations/20261025_direct_video_upload.sql` and `supabase/migrations/20261204_lesson_sections_site_settings.sql` (in that order) instead of re-running the full schema.
 2. **Env vars**: copy `.env.example` to `.env.local` and fill it in (Supabase keys, PayPal, Brevo, `CRON_SECRET`).
 3. `npm install && npm run dev`
 4. Sign up on the site with Vilma's email, then in the SQL editor run:
@@ -22,7 +22,9 @@ Next.js 16 (App Router) · Supabase (Postgres, auth, file storage) · PayPal · 
 | Feature | Where |
 |---|---|
 | Add/remove course, content | `/admin/courses`, edit page: direct video-file upload (MP4, WebM, MOV), descriptions, thumbnails, documents, order, delete |
-| Allow preview | Per video and per document toggle: free preview, public without login |
+| Allow preview | Per video and per document toggle: free preview, public without login. Any number of lessons can be previews (V-Zone Start: Lessons 1 and 2) and each shows a gold “Learn more” button to the program page |
+| Lesson groups | Each lesson can have a group name and note (e.g. “Phase 1 — Foundation”); the program page and the player sidebar show them as headings. Lessons can be created before their video exists and the video attached later |
+| Homepage film | Admin → Homepage film: paste a Vimeo, YouTube or direct .mp4 link and a caption; it replaces the three pictures on the home page |
 | Add/remove client | `/admin/clients`: invites by email, gives/removes access, deletes client |
 | Access statistics | `/admin/stats` (per video: views, unique viewers, time watched) and per client page |
 | Online classes | `/admin/live` schedules; rooms open at `/live/[id]` (embedded Jitsi) |
@@ -38,6 +40,7 @@ Next.js 16 (App Router) · Supabase (Postgres, auth, file storage) · PayPal · 
 ## Things to know
 
 - **Reminder timing**: `vercel.json` runs the cron once a day (Vercel Hobby limit). For 1-hour-before reminders, either use Vercel Pro (`*/15 * * * *`) or point a free service like cron-job.org at `GET /api/cron/reminders` every 10 minutes with header `Authorization: Bearer <CRON_SECRET>`.
+- **Big videos**: Supabase's free plan limits storage and file size (check your plan). For a 700 MB film or 25+ workout videos, put the videos on Vimeo (or similar) and paste the links; direct uploads in the admin are fine for small files. The 742 MB homepage film should be hosted on Vimeo/YouTube or compressed first.
 - **Video uploads**: upload MP4, WebM, or MOV files (up to 500 MB) directly from the course editor. Files stay in the private Supabase `videos` bucket and are served using short-lived links only after the viewer’s access is checked. The V-Zone Start cosmic image is used as the video thumbnail when no custom thumbnail URL is provided.
 - **Live classes**: the public `meet.jit.si` server limits embedded calls. For real use, self-host Jitsi or use 8x8 JaaS and set `NEXT_PUBLIC_JITSI_DOMAIN` (JaaS also needs JWT tokens, which are not implemented yet).
 - **Cover images** are pasted as URLs for now (no upload UI).

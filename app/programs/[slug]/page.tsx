@@ -5,6 +5,7 @@ import { getProfile } from "@/lib/auth";
 import AddToCart from "@/components/AddToCart";
 import { fmtDate, fmtDuration, money } from "@/lib/utils";
 import { currentPrice, isPrelaunch, launchDate } from "@/lib/launch";
+import { groupLessons } from "@/lib/sections";
 
 export default async function Program({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -14,7 +15,7 @@ export default async function Program({ params }: { params: Promise<{ slug: stri
   const profile = await getProfile();
 
   const [{ data: lessons }, { data: docs }, { data: live }, { data: enr }] = await Promise.all([
-    supabase.from("lessons").select("id,title,description,duration_seconds,is_preview,position,cover_url").eq("course_id", course.id).order("position"),
+    supabase.from("lessons").select("id,title,description,duration_seconds,is_preview,position,cover_url,section,section_note").eq("course_id", course.id).order("position"),
     supabase.from("documents").select("id,title,is_preview").eq("course_id", course.id).eq("is_preview", true),
     course.kind === "live"
       ? supabase.from("live_classes").select("id,title,starts_at,duration_minutes").gte("starts_at", new Date().toISOString()).order("starts_at").limit(10)
@@ -81,20 +82,30 @@ export default async function Program({ params }: { params: Promise<{ slug: stri
       {(lessons ?? []).length > 0 && (
         <section className="mt-12">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-2"><h2 className="text-2xl">{prelaunch ? "A first look inside" : "What’s inside"}</h2>{prelaunch && launchLabel && <p className="text-sm text-muted">The full program opens {launchLabel}.</p>}</div>
-          <ol className="grid gap-4 md:grid-cols-2">
-            {lessons!.map((l, i) => (
-              <li key={l.id} className="overflow-hidden rounded-xl border border-line bg-white">
-                <div className="relative aspect-video bg-sand bg-cover bg-center" style={{ backgroundImage: `linear-gradient(rgba(20,20,20,.18), rgba(20,20,20,.48)), url(${l.cover_url || course.cover_url || "/images/v-zone-start-cover.png"})` }}>
-                  {prelaunch && !(i === 0 && l.is_preview) && <span className="absolute inset-0 flex items-center justify-center bg-navy/55 text-center text-sm font-medium text-white">🔒<br />Coming {launchLabel ?? "soon"}</span>}
-                </div>
-                <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                  <span><span className="mr-2 text-muted">{i + 1}.</span>{l.title}</span>
-                  <span className="shrink-0 text-xs text-muted">{fmtDuration(l.duration_seconds)}</span>
-                </div>
-                {prelaunch && i === 0 && l.is_preview && <div className="border-t border-line px-4 py-3"><Link href={`/watch/${l.id}`} className="btn-outline px-4 py-2 text-xs">Watch welcome video</Link></div>}
-              </li>
+          <div className="space-y-10">
+            {groupLessons(lessons!).map((g, gi) => (
+              <div key={gi}>
+                {g.title && <div className="mb-4"><h3 className="font-serif text-xl">{g.title}</h3>{g.note && <p className="mt-1 text-sm text-muted">{g.note}</p>}</div>}
+                <ol className="grid gap-4 md:grid-cols-2">
+                  {g.items.map(({ lesson: l, index: i }) => {
+                    const locked = prelaunch ? !l.is_preview : !enrolled && !l.is_preview;
+                    return (
+                      <li key={l.id} className="overflow-hidden rounded-xl border border-line bg-white">
+                        <div className="relative aspect-video bg-sand bg-cover bg-center" style={{ backgroundImage: `linear-gradient(rgba(20,20,20,.18), rgba(20,20,20,.48)), url(${l.cover_url || course.cover_url || "/images/v-zone-start-cover.png"})` }}>
+                          {locked && <span className="absolute inset-0 flex items-center justify-center bg-navy/55 text-center text-sm font-medium text-white">🔒<br />{prelaunch ? `Coming ${launchLabel ?? "soon"}` : "Included with the program"}</span>}
+                        </div>
+                        <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                          <span><span className="mr-2 text-muted">{i + 1}.</span>{l.title}</span>
+                          <span className="shrink-0 text-xs text-muted">{fmtDuration(l.duration_seconds)}</span>
+                        </div>
+                        {(l.is_preview || (!prelaunch && enrolled)) && <div className="border-t border-line px-4 py-3"><Link href={`/watch/${l.id}`} className="btn-outline px-4 py-2 text-xs">{l.is_preview && !enrolled ? "Watch free" : "Open"}</Link></div>}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
             ))}
-          </ol>
+          </div>
         </section>
       )}
 

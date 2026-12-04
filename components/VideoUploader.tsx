@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import * as tus from "tus-js-client";
-import { createClient } from "@/lib/supabase/client";
 import { createVideoUpload, registerVideo } from "@/app/admin/actions";
 
 const MAX_SIZE = 500 * 1024 * 1024;
@@ -11,58 +10,86 @@ function storageEndpoint() {
   return `${url.protocol}//${url.hostname.replace(".supabase.co", ".storage.supabase.co")}/storage/v1/upload/resumable`;
 }
 
-export default function VideoUploader({ courseId }: { courseId: string }) {
+type LessonOption = { id: string; title: string; hasVideo: boolean };
+
+export default function VideoUploader({ courseId, lessons, sections }: { courseId: string; lessons: LessonOption[]; sections: string[] }) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [target, setTarget] = useState("");
+  const isNew = target === "";
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
     const f = new FormData(form);
-    const file = f.get("file") as File;
-    if (!file?.size) return;
-    if (!file.type.startsWith("video/")) return setErr("Choose a video file (MP4, WebM, or MOV).");
-    if (file.size > MAX_SIZE) return setErr("Videos must be 500 MB or smaller.");
+    const file = f.get("file") as File | null;
+    const vimeo = String(f.get("vimeo") || "").trim();
+    if (!file?.size && !vimeo) return setErr("Choose a video file or paste a Vimeo link.");
+    if (file?.size && !file.type.startsWith("video/")) return setErr("Choose a video file (MP4, WebM, or MOV).");
+    if (file?.size && file.size > MAX_SIZE) return setErr("Files over 500 MB won't upload here. Put the video on Vimeo and paste its link instead.");
+    if (isNew && !String(f.get("title") || "").trim()) return setErr("Give the new lesson a title.");
 
-    setBusy(true); setErr(null); setProgress(0);
+    const common = {
+      lessonId: target || null, title: String(f.get("title") || file?.name || ""), description: String(f.get("description") || ""),
+      section: String(f.get("section") || ""), sectionNote: String(f.get("section_note") || ""),
+      isPreview: f.get("is_preview") === "on", coverUrl: String(f.get("cover_url") || ""),
+    };
+    setBusy(true); setErr(null); setProgress(vimeo ? null : 0);
     try {
-      const { path, token } = await createVideoUpload(courseId, file.name);
-      await new Promise<void>((resolve, reject) => {
-        const upload = new tus.Upload(file, {
-          endpoint: storageEndpoint(), chunkSize: 6 * 1024 * 1024, uploadDataDuringCreation: true,
-          removeFingerprintOnSuccess: true,
-          headers: { "x-signature": token },
-          metadata: { bucketName: "videos", objectName: path, contentType: file.type, cacheControl: "3600" },
-          onError: reject,
-          onProgress: (uploaded, total) => setProgress(Math.round((uploaded / total) * 100)),
-          onSuccess: () => resolve(),
+      if (vimeo) {
+        await registerVideo(courseId, { ...common, vimeo });
+      } else {
+        const upload = file as File;
+        const { path, token } = await createVideoUpload(courseId, upload.name);
+        await new Promise<void>((resolve, reject) => {
+          const u = new tus.Upload(upload, {
+            endpoint: storageEndpoint(), chunkSize: 6 * 1024 * 1024, uploadDataDuringCreation: true,
+            removeFingerprintOnSuccess: true,
+            headers: { "x-signature": token },
+            metadata: { bucketName: "videos", objectName: path, contentType: upload.type, cacheControl: "3600" },
+            onError: reject,
+            onProgress: (uploaded, total) => setProgress(Math.round((uploaded / total) * 100)),
+            onSuccess: () => resolve(),
+          });
+          u.findPreviousUploads().then((previous) => {
+            if (previous.length) u.resumeFromPreviousUpload(previous[0]);
+            u.start();
+          }).catch(reject);
         });
-        upload.findPreviousUploads().then((previous) => {
-          if (previous.length) upload.resumeFromPreviousUpload(previous[0]);
-          upload.start();
-        }).catch(reject);
-      });
-      await registerVideo(courseId, {
-        path, title: String(f.get("title") || file.name), description: String(f.get("description") || ""), mime: file.type,
-        isPreview: f.get("is_preview") === "on", coverUrl: String(f.get("cover_url") || ""),
-      });
-      form.reset(); setProgress(null);
+        await registerVideo(courseId, { ...common, path, mime: upload.type });
+      }
+      form.reset(); setTarget(""); setProgress(null);
     } catch (x) { setErr((x as Error).message || "Upload failed. Please try again."); }
     setBusy(false);
   }
 
   return (
     <form onSubmit={submit} className="card mt-4 grid gap-3">
-      <h3 className="text-lg">Upload a video</h3>
-      <input name="file" type="file" accept="video/mp4,video/webm,video/quicktime" required className="input" />
-      <input name="title" required placeholder="Video title" className="input" />
-      <textarea name="description" rows={5} placeholder="Description shown below the video" className="input" />
-      <input name="cover_url" placeholder="Thumbnail image URL (optional—uses the program cover by default)" className="input" />
-      <label className="flex gap-2 text-sm"><input type="checkbox" name="is_preview" /> Free preview (anyone can watch)</label>
+      <h3 className="text-lg">Add or attach a video</h3>
+      <div>
+        <label className="label">Which lesson?</label>
+        <select value={target} onChange={(e) => setTarget(e.target.value)} className="input">
+          <option value="">+ New lesson</option>
+          {lessons.map((l) => <option key={l.id} value={l.id}>{l.title}{l.hasVideo ? " (replace video)" : " (no video yet)"}</option>)}
+        </select>
+      </div>
+      <div><label className="label">Video file (MP4, WebM or MOV, up to 500 MB)</label><input name="file" type="file" accept="video/mp4,video/webm,video/quicktime" className="input" /></div>
+      <div><label className="label">…or a Vimeo link (best for big videos)</label><input name="vimeo" placeholder="https://vimeo.com/123456789" className="input" /></div>
+      {isNew && (
+        <>
+          <input name="title" placeholder="Lesson title" className="input" />
+          <textarea name="description" rows={5} placeholder="Description shown below the video" className="input" />
+          <input name="section" list="section-names" placeholder="Group (optional), e.g. Phase 1 — Foundation" className="input" />
+          <datalist id="section-names">{sections.map((s) => <option key={s} value={s} />)}</datalist>
+          <input name="section_note" placeholder="Short note under the group heading (optional)" className="input" />
+          <input name="cover_url" placeholder="Thumbnail image URL (optional—uses the program cover by default)" className="input" />
+          <label className="flex gap-2 text-sm"><input type="checkbox" name="is_preview" /> Free preview (anyone can watch)</label>
+        </>
+      )}
       {progress != null && <p className="text-sm text-muted">Uploading… {progress}%</p>}
       {err && <p className="text-sm text-red-700">{err}</p>}
-      <div><button className="btn" disabled={busy}>{busy ? "Uploading…" : "Upload video"}</button></div>
+      <div><button className="btn" disabled={busy}>{busy ? "Working…" : isNew ? "Add video" : "Attach video"}</button></div>
     </form>
   );
 }

@@ -74,18 +74,85 @@ export async function createVideoUpload(courseId: string, filename: string) {
   return { path, token: data.token };
 }
 
-export async function registerVideo(courseId: string, input: { path: string; title: string; description: string; mime: string; isPreview: boolean; coverUrl: string }) {
+export async function registerVideo(courseId: string, input: {
+  lessonId?: string | null; path?: string; mime?: string; vimeo?: string;
+  title?: string; description?: string; section?: string; sectionNote?: string; isPreview?: boolean; coverUrl?: string;
+}) {
   await requireAdmin();
   const db = createAdmin();
-  const { data: last } = await db.from("lessons").select("position").eq("course_id", courseId).order("position", { ascending: false }).limit(1).maybeSingle();
-  const { data: lesson, error } = await db.from("lessons").insert({
-    course_id: courseId, title: input.title, description: input.description || null, cover_url: input.coverUrl || null,
-    position: (last?.position ?? 0) + 1, is_preview: input.isPreview,
-  }).select("id").single();
-  if (error) throw new Error(error.message);
-  const { error: mediaError } = await db.from("lesson_media").insert({ lesson_id: lesson.id, storage_path: input.path, mime_type: input.mime || "video/mp4" });
+  let media: { vimeo_id: string | null; vimeo_hash: string | null; storage_path: string | null; mime_type: string | null };
+  if (input.vimeo?.trim()) {
+    const v = parseVimeo(input.vimeo);
+    if (!v) throw new Error("That doesn't look like a Vimeo link or id.");
+    media = { vimeo_id: v.id, vimeo_hash: v.hash, storage_path: null, mime_type: null };
+  } else if (input.path) {
+    media = { vimeo_id: null, vimeo_hash: null, storage_path: input.path, mime_type: input.mime || "video/mp4" };
+  } else throw new Error("Choose a video file or paste a Vimeo link.");
+
+  let lessonId = input.lessonId || null;
+  if (lessonId) {
+    const { data: old } = await db.from("lesson_media").select("storage_path").eq("lesson_id", lessonId).maybeSingle();
+    if (old?.storage_path && old.storage_path !== media.storage_path) await db.storage.from("videos").remove([old.storage_path]);
+  } else {
+    const { data: last } = await db.from("lessons").select("position").eq("course_id", courseId).order("position", { ascending: false }).limit(1).maybeSingle();
+    const { data: lesson, error } = await db.from("lessons").insert({
+      course_id: courseId, title: input.title?.trim() || "Untitled video", description: input.description?.trim() || null, cover_url: input.coverUrl?.trim() || null,
+      position: (last?.position ?? 0) + 1, is_preview: !!input.isPreview,
+      section: input.section?.trim() || null, section_note: input.sectionNote?.trim() || null,
+    }).select("id").single();
+    if (error) throw new Error(error.message);
+    lessonId = lesson.id;
+  }
+  const { error: mediaError } = await db.from("lesson_media").upsert({ lesson_id: lessonId, ...media }, { onConflict: "lesson_id" });
   if (mediaError) throw new Error(mediaError.message);
+
+  if (media.vimeo_id && process.env.VIMEO_ACCESS_TOKEN) {
+    const r = await fetch(`https://api.vimeo.com/videos/${media.vimeo_id}?fields=duration`, { headers: { Authorization: `Bearer ${process.env.VIMEO_ACCESS_TOKEN}` } }).catch(() => null);
+    const j = r?.ok ? await r.json() : null;
+    if (j?.duration) await db.from("lessons").update({ duration_seconds: j.duration }).eq("id", lessonId);
+  }
   revalidatePath(`/admin/courses/${courseId}`);
+  revalidatePath("/", "layout");
+}
+
+const lessonFields = (f: FormData) => ({
+  title: s(f, "title"), description: s(f, "description") || null,
+  section: s(f, "section") || null, section_note: s(f, "section_note") || null,
+  is_preview: f.get("is_preview") === "on", show_cover: f.get("show_cover") === "on",
+  cover_url: s(f, "cover_url") || null,
+});
+
+export async function updateLesson(courseId: string, lessonId: string, f: FormData) {
+  await requireAdmin();
+  const fields = lessonFields(f);
+  if (!fields.title) throw new Error("A lesson needs a title.");
+  const { error } = await createAdmin().from("lessons").update(fields).eq("id", lessonId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/admin/courses/${courseId}`);
+  revalidatePath("/", "layout");
+}
+
+/** A lesson with no video yet: the structure and text can be set up first, the video attached later. */
+export async function createLesson(courseId: string, f: FormData) {
+  await requireAdmin();
+  const fields = lessonFields(f);
+  if (!fields.title) throw new Error("A lesson needs a title.");
+  const db = createAdmin();
+  const { data: last } = await db.from("lessons").select("position").eq("course_id", courseId).order("position", { ascending: false }).limit(1).maybeSingle();
+  const { error } = await db.from("lessons").insert({ course_id: courseId, position: (last?.position ?? 0) + 1, ...fields });
+  if (error) throw new Error(error.message);
+  revalidatePath(`/admin/courses/${courseId}`);
+  revalidatePath("/", "layout");
+}
+
+// ───────── site settings (homepage film) ─────────
+export async function saveSiteSettings(f: FormData) {
+  await requireAdmin();
+  const rows = ["home_video_url", "home_video_caption"].map((key) => ({ key, value: s(f, key) }));
+  const { error } = await createAdmin().from("site_settings").upsert(rows, { onConflict: "key" });
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+  revalidatePath("/admin/site");
 }
 
 export async function toggleLessonPreview(courseId: string, lessonId: string, value: boolean) {

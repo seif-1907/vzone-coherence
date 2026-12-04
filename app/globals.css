@@ -21,6 +21,7 @@ h1, h2, h3, .font-serif { font-family: var(--font-serif); font-weight: 400; lett
 @layer components {
   .btn { @apply inline-flex items-center justify-center rounded-full bg-navy px-7 py-3 text-sm font-semibold tracking-wide text-white shadow-md transition hover:bg-navy-dark disabled:opacity-50; }
   .btn-outline { @apply inline-flex items-center justify-center rounded-full border border-navy px-6 py-2.5 text-sm tracking-wide text-navy transition hover:bg-navy hover:text-white; }
+  .btn-gold { @apply inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#a8851a] to-[#d9bd6a] px-8 py-3 text-sm font-semibold tracking-wide text-white shadow-md transition hover:brightness-95; }
   .input { @apply w-full rounded-md border border-line bg-white px-3 py-2 text-sm outline-none focus:border-sage; }
   .label { @apply mb-1 block text-xs uppercase tracking-wider text-muted; }
   .card { @apply rounded-2xl border border-line bg-white p-6 shadow-sm; }

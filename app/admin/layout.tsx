@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 
-const nav = [["/admin", "Overview"], ["/admin/courses", "Courses"], ["/admin/clients", "Clients"], ["/admin/stats", "Statistics"], ["/admin/live", "Live classes"], ["/admin/promos", "Promo codes"], ["/admin/newsletter", "Newsletter"]];
+const nav = [["/admin", "Overview"], ["/admin/courses", "Courses"], ["/admin/clients", "Clients"], ["/admin/stats", "Statistics"], ["/admin/live", "Live classes"], ["/admin/promos", "Promo codes"], ["/admin/newsletter", "Newsletter"], ["/admin/site", "Homepage film"]];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
