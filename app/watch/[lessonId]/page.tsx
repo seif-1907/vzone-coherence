@@ -8,6 +8,7 @@ import ReminderButton from "@/components/ReminderButton";
 import { fmtDuration } from "@/lib/utils";
 import { isPrelaunch, launchDate } from "@/lib/launch";
 import { groupLessons } from "@/lib/sections";
+import { bunnyEmbedUrl } from "@/lib/bunny";
 
 const DEFAULT_COVER = "/images/v-zone-start-cover.png";
 
@@ -48,11 +49,12 @@ export default async function Watch({ params }: { params: Promise<{ lessonId: st
   };
   const next = list[idx + 1];
 
-  const media = canWatch ? (await supabase.from("lesson_media").select("vimeo_id,vimeo_hash,storage_path").eq("lesson_id", lessonId).maybeSingle()).data : null;
+  const media = canWatch ? (await supabase.from("lesson_media").select("vimeo_id,vimeo_hash,storage_path,bunny_video_id,bunny_library_id").eq("lesson_id", lessonId).maybeSingle()).data : null;
   const videoUrl = media?.storage_path
     ? (await createAdmin().storage.from("videos").createSignedUrl(media.storage_path, 60 * 60 * 4)).data?.signedUrl ?? null
     : null;
-  const hasVideo = !!(media && (videoUrl || media.vimeo_id));
+  const bunnyUrl = media?.bunny_video_id && media.bunny_library_id ? bunnyEmbedUrl(media.bunny_library_id, media.bunny_video_id) : null;
+  const hasVideo = !!(media && (bunnyUrl || videoUrl || media.vimeo_id));
   const startAt = (progress ?? []).find((p) => p.lesson_id === lessonId)?.last_position_seconds ?? 0;
   const visibleDocs = (docs ?? []).filter((d) => !d.lesson_id || d.lesson_id === lessonId);
   const groups = groupLessons(list);
@@ -71,10 +73,14 @@ export default async function Watch({ params }: { params: Promise<{ lessonId: st
               <img src={heroSrc} alt="" className="mb-6 aspect-video w-full rounded-xl object-cover shadow-md" />
             )}
             {hasVideo ? (
-              <VideoPlayer lessonId={lessonId} videoUrl={videoUrl} vimeoId={media!.vimeo_id} vimeoHash={media!.vimeo_hash} startAt={startAt} track={!!profile}
+              <VideoPlayer lessonId={lessonId} bunnyUrl={bunnyUrl} videoUrl={videoUrl} vimeoId={media!.vimeo_id} vimeoHash={media!.vimeo_hash} startAt={startAt} track={!!profile}
                 nextHref={next && unlocked(idx + 1) ? `/watch/${next.id}` : null} />
+            ) : lesson.show_cover ? (
+              <p className="text-center text-sm text-muted">The video for this lesson is being added. Check back soon.</p>
             ) : (
-              <div className="card text-center text-muted">The video for this lesson is being added. Check back soon.</div>
+              <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-navy bg-cover bg-center shadow-md" style={{ backgroundImage: `linear-gradient(rgba(20,20,20,.35), rgba(20,20,20,.6)), url(${heroSrc})` }}>
+                <span className="px-6 text-center font-serif text-xl text-white">Video coming soon</span>
+              </div>
             )}
             {lesson.description && <p className="mt-6 whitespace-pre-line leading-7 text-muted">{lesson.description}</p>}
             {profile && enrolled && hasVideo && <div className="mt-6"><ReminderButton lessonId={lessonId} active={!!reminder} /></div>}

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { createAdmin } from "@/lib/supabase/server";
 import { parseVimeo, slugify } from "@/lib/utils";
+import { parseBunny } from "@/lib/bunny";
 import { sendCampaign, emailShell } from "@/lib/brevo";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -75,19 +76,25 @@ export async function createVideoUpload(courseId: string, filename: string) {
 }
 
 export async function registerVideo(courseId: string, input: {
-  lessonId?: string | null; path?: string; mime?: string; vimeo?: string;
+  lessonId?: string | null; path?: string; mime?: string; vimeo?: string; bunny?: string;
   title?: string; description?: string; section?: string; sectionNote?: string; isPreview?: boolean; coverUrl?: string;
 }) {
   await requireAdmin();
   const db = createAdmin();
-  let media: { vimeo_id: string | null; vimeo_hash: string | null; storage_path: string | null; mime_type: string | null };
-  if (input.vimeo?.trim()) {
+  type Media = { vimeo_id: string | null; vimeo_hash: string | null; storage_path: string | null; mime_type: string | null; bunny_video_id: string | null; bunny_library_id: string | null };
+  const none: Media = { vimeo_id: null, vimeo_hash: null, storage_path: null, mime_type: null, bunny_video_id: null, bunny_library_id: null };
+  let media: Media;
+  if (input.bunny?.trim()) {
+    const b = parseBunny(input.bunny);
+    if (!b) throw new Error("That doesn't look like a Bunny Stream link. Paste the video's Play or Embed link from your Bunny library (or its video id, if BUNNY_LIBRARY_ID is set).");
+    media = { ...none, bunny_video_id: b.videoId, bunny_library_id: b.libraryId };
+  } else if (input.vimeo?.trim()) {
     const v = parseVimeo(input.vimeo);
     if (!v) throw new Error("That doesn't look like a Vimeo link or id.");
-    media = { vimeo_id: v.id, vimeo_hash: v.hash, storage_path: null, mime_type: null };
+    media = { ...none, vimeo_id: v.id, vimeo_hash: v.hash };
   } else if (input.path) {
-    media = { vimeo_id: null, vimeo_hash: null, storage_path: input.path, mime_type: input.mime || "video/mp4" };
-  } else throw new Error("Choose a video file or paste a Vimeo link.");
+    media = { ...none, storage_path: input.path, mime_type: input.mime || "video/mp4" };
+  } else throw new Error("Choose a video file or paste a Bunny or Vimeo link.");
 
   let lessonId = input.lessonId || null;
   if (lessonId) {

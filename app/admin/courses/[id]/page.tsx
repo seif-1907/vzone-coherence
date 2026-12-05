@@ -4,6 +4,7 @@ import { createAdmin } from "@/lib/supabase/server";
 import { createLesson, deleteCourse, deleteDocument, deleteLesson, moveLesson, toggleLessonPreview, updateCourse, updateDocument, updateLesson } from "../../actions";
 import DocUploader from "@/components/DocUploader";
 import VideoUploader from "@/components/VideoUploader";
+import ImageField from "@/components/ImageField";
 import { fmtDuration } from "@/lib/utils";
 
 export default async function EditCourse({ params }: { params: Promise<{ id: string }> }) {
@@ -32,7 +33,7 @@ export default async function EditCourse({ params }: { params: Promise<{ id: str
         <div><label className="label">Price ({c.currency})</label><input name="price" type="number" step="0.01" min="0" defaultValue={c.price_cents / 100} className="input" /></div>
         <div><label className="label">Pre-launch price ({c.currency})</label><input name="presale_price" type="number" step="0.01" min="0" defaultValue={c.presale_price_cents != null ? c.presale_price_cents / 100 : ""} placeholder="Optional" className="input" /></div>
         <div><label className="label">Launch date and time</label><input name="launch_at" type="datetime-local" defaultValue={c.launch_at ? c.launch_at.slice(0, 16) : ""} className="input" /></div>
-        <div><label className="label">Cover image URL</label><input name="cover_url" defaultValue={c.cover_url ?? ""} className="input" /></div>
+        <div><label className="label">Cover picture (program card and video thumbnails)</label><ImageField name="cover_url" defaultValue={c.cover_url ?? ""} /></div>
         <div><label className="label">Menu order</label><input name="position" type="number" defaultValue={c.position} className="input" /></div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="published" defaultChecked={c.published} /> Published (visible on the site)</label>
         <div className="flex gap-3 md:col-span-2"><button className="btn">Save</button><Link href={`/programs/${c.slug}`} className="btn-outline" target="_blank">View page</Link></div>
@@ -63,7 +64,7 @@ export default async function EditCourse({ params }: { params: Promise<{ id: str
                     <input name="section" list="section-names-edit" defaultValue={l.section ?? ""} placeholder="Group, e.g. Phase 1 — Foundation" className="input" />
                     <input name="section_note" defaultValue={l.section_note ?? ""} placeholder="Short note under the group heading" className="input" />
                   </div>
-                  <input name="cover_url" defaultValue={l.cover_url ?? ""} placeholder="Thumbnail image URL (optional)" className="input" />
+                  <ImageField name="cover_url" defaultValue={l.cover_url ?? ""} placeholder="Thumbnail picture for this lesson (optional)" />
                   <div className="flex flex-wrap gap-6">
                     <label className="flex gap-2 text-sm"><input type="checkbox" name="is_preview" defaultChecked={l.is_preview} /> Free preview</label>
                     <label className="flex gap-2 text-sm"><input type="checkbox" name="show_cover" defaultChecked={l.show_cover} /> Show the picture above the video</label>

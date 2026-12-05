@@ -18,22 +18,26 @@ export default async function Home() {
       <section className="text-center">
         <h1 className="text-3xl font-bold md:text-4xl">Welcome</h1>
         <p className="mt-1 font-serif text-2xl md:text-3xl">Health begins with coherence.</p>
-        {filmUrl ? (
-          <figure className="mx-auto mt-10 max-w-3xl">
+        <figure className="mx-auto mt-10 max-w-3xl">
+          {filmUrl ? (
             <EmbedVideo url={filmUrl} title={captionTitle ?? "V-Zone Coherence film"} />
-            <figcaption className="mt-4">
-              {captionTitle && <p className="font-serif text-2xl italic">{captionTitle}</p>}
-              {captionRest.map((line, i) => <p key={i} className={`mt-1 text-sm ${i === captionRest.length - 1 ? "font-medium text-sage-dark" : "text-muted"}`}>{line}</p>)}
-            </figcaption>
-          </figure>
-        ) : (
-          <div className="mx-auto mt-10 grid max-w-3xl grid-cols-3 gap-4">
-            {["/images/pose-1.png", "/images/pose-2.png", "/images/pose-3.png"].map((src, i) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={src} src={src} alt={`Vilma training pose ${i + 1}`} className="aspect-[4/5] w-full object-contain" />
-            ))}
-          </div>
-        )}
+          ) : (
+            <div role="img" aria-label="Film placeholder" className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-navy via-navy-dark to-[#0f1a3a] shadow-md">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/images/logo-transparent.png" alt="" className="absolute left-1/2 top-1/2 h-4/5 -translate-x-1/2 -translate-y-1/2 opacity-15" />
+              <div className="relative flex flex-col items-center">
+                <span className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-gold bg-black/30 shadow-lg">
+                  <svg viewBox="0 0 24 24" className="ml-1 h-9 w-9 fill-gold" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                </span>
+                <span className="mt-4 text-xs uppercase tracking-[0.25em] text-white/70">Film coming soon</span>
+              </div>
+            </div>
+          )}
+          <figcaption className="mt-4">
+            {captionTitle && <p className="font-serif text-2xl italic">{captionTitle}</p>}
+            {captionRest.map((line, i) => <p key={i} className={`mt-1 text-sm ${i === captionRest.length - 1 ? "font-medium text-sage-dark" : "text-muted"}`}>{line}</p>)}
+          </figcaption>
+        </figure>
         <p className="mt-10 font-serif text-2xl italic">When the mind, body, breath, and energy work as ONE.</p>
         <hr className="mt-10 border-line" />
       </section>
